@@ -1,0 +1,134 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Шифр Гронсфельда (учебный вариант)</title><style>body{font-family:system-ui,sans-serif;line-height:1.6;max-width:1000px;margin:32px auto;padding:0 20px;color:#172235}h1,h2{color:#213e61}nav{border-bottom:1px solid #a6b5c7;padding:10px 0}nav a{margin-right:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f7;border:1px solid #cad3df;padding:16px;border-radius:6px}.note{border-left:4px solid #315b85;padding:12px;background:#eef4fa}a{color:#205b99}</style></head><body><h1>Шифр Гронсфельда (учебный вариант)</h1><p>Справка по интерфейсу C++ · версия 1.0</p><nav><a href="#api">Интерфейс</a><a href="#demo">Демонстрация</a><a href="#code">Исходники</a><a href="reference.pdf">PDF</a></nav><p class="note">Самостоятельная справка по аннотированным исходникам; не результат генерации Doxygen.</p><h2 id="api">Класс modAlphaCipher</h2><h3>modAlphaCipher(key)</h3><p>Устанавливает непустой буквенный ключ. Строчные русские буквы переводятся в прописные. Более половины букв А, пустой ключ и посторонние символы запрещены.</p><h3>encrypt(text)</h3><p>Преобразует русские буквы в прописные, удаляет прочие символы, складывает индексы букв и циклические сдвиги по модулю 33. При отсутствии букв возбуждается cipher_error.</p><h3>decrypt(text)</h3><p>Вычитает сдвиги по модулю 33. Вход должен быть непустым и содержать только прописные русские буквы.</p><h3>upper(c), index(c)</h3><p>Закрытые вспомогательные функции нормализации и поиска индекса символа.</p><h2 id="demo">Фактический вывод</h2><pre>Plain: ПРИВЕТ
+Encrypted: РТЛГЖХ
+Restored: ПРИВЕТ
+</pre><h2 id="code">Исходные файлы</h2><h3>cipher_error.h</h3><pre>/** @file cipher_error.h
+ * @brief Исключения учебных модулей шифрования.
+ */
+#pragma once
+#include &lt;stdexcept&gt;
+/** @brief Ошибка проверки входных данных шифратора. */
+class cipher_error : public std::invalid_argument {
+public:
+    using std::invalid_argument::invalid_argument;
+};
+</pre><h3>main.cpp</h3><pre>/** @file main.cpp
+ * @brief Демонстрация обратимости шифра.
+ * @return 0 при успешной проверке, 1 при ошибке.
+ */
+#include &quot;modAlphaCipher.h&quot;
+#include &lt;iostream&gt;
+#include &lt;codecvt&gt;
+#include &lt;locale&gt;
+/** @brief Запускает демонстрационный пример. */
+int main() {
+    try {
+        const modAlphaCipher cipher(L&quot;БВГ&quot;);
+        const std::wstring plain = L&quot;ПРИВЕТ&quot;;
+        const std::wstring encrypted = cipher.encrypt(plain);
+        const std::wstring restored = cipher.decrypt(encrypted);
+        std::wstring_convert&lt;std::codecvt_utf8&lt;wchar_t&gt;&gt; utf8;
+        std::cout &lt;&lt; &quot;Plain: &quot; &lt;&lt; utf8.to_bytes(plain) &lt;&lt; &quot;\n&quot;
+                  &lt;&lt; &quot;Encrypted: &quot; &lt;&lt; utf8.to_bytes(encrypted) &lt;&lt; &quot;\n&quot;
+                  &lt;&lt; &quot;Restored: &quot; &lt;&lt; utf8.to_bytes(restored) &lt;&lt; &quot;\n&quot;;
+        return restored == plain ? 0 : 1;
+    } catch (const std::exception&amp; error) {
+        std::cerr &lt;&lt; error.what() &lt;&lt; &quot;\n&quot;;
+        return 1;
+    }
+}
+</pre><h3>modAlphaCipher.cpp</h3><pre>/** @file modAlphaCipher.cpp
+ * @brief Реализация шифра с буквенным ключом.
+ */
+#include &quot;modAlphaCipher.h&quot;
+#include &lt;algorithm&gt;
+
+wchar_t modAlphaCipher::upper(wchar_t c) {
+    if (c == L&#x27;ё&#x27;) return L&#x27;Ё&#x27;;
+    if (c &gt;= L&#x27;а&#x27; &amp;&amp; c &lt;= L&#x27;я&#x27;) return c - L&#x27;а&#x27; + L&#x27;А&#x27;;
+    return c;
+}
+
+std::size_t modAlphaCipher::index(wchar_t c) const {
+    return alphabet.find(c);
+}
+
+modAlphaCipher::modAlphaCipher(const std::wstring&amp; key) {
+    if (key.empty()) throw cipher_error(&quot;Empty key&quot;);
+    for (wchar_t c : key) {
+        const auto n = index(upper(c));
+        if (n == std::wstring::npos) throw cipher_error(&quot;Invalid key&quot;);
+        shifts.push_back(n);
+    }
+    // weak-key validation
+    const auto zeros = static_cast&lt;std::size_t&gt;(std::count(shifts.begin(), shifts.end(), 0));
+    if (zeros &gt; shifts.size() / 2) throw cipher_error(&quot;Weak key&quot;);
+}
+
+std::wstring modAlphaCipher::encrypt(const std::wstring&amp; text) const {
+    std::wstring result;
+    for (wchar_t c : text) {
+        const auto n = index(upper(c));
+        if (n == std::wstring::npos) continue;
+        result += alphabet[(n + shifts[result.size() % shifts.size()]) % alphabet.size()];
+    }
+    if (result.empty()) throw cipher_error(&quot;Empty open text&quot;);
+    return result;
+}
+
+std::wstring modAlphaCipher::decrypt(const std::wstring&amp; text) const {
+    if (text.empty()) throw cipher_error(&quot;Empty cipher text&quot;);
+    std::wstring result;
+    for (wchar_t c : text) {
+        const auto n = index(c);
+        if (n == std::wstring::npos) throw cipher_error(&quot;Invalid cipher text&quot;);
+        result += alphabet[(n + alphabet.size() - shifts[result.size() % shifts.size()]) % alphabet.size()];
+    }
+    return result;
+}
+</pre><h3>modAlphaCipher.h</h3><pre>/** @file modAlphaCipher.h
+ * @brief Интерфейс шифратора русскоязычных сообщений.
+ * @version 1.0
+ * @warning Только для учебных целей: не обеспечивает криптографическую стойкость.
+ */
+#pragma once
+#include &quot;cipher_error.h&quot;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+/** @brief Шифр с циклическим сдвигом букв по ключу.
+ * @details В учебной реализации ключ задаётся буквами русского алфавита,
+ * а номер каждой буквы задаёт сдвиг (А = 0, Б = 1, ..., Я = 32).
+ */
+class modAlphaCipher {
+    const std::wstring alphabet = L&quot;АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ&quot;;
+    std::vector&lt;std::size_t&gt; shifts; ///&lt; Циклическая последовательность сдвигов.
+    /** @brief Преобразует строчную русскую букву в прописную.
+     * @param c Исходный символ.
+     * @return Прописная русская буква или исходный символ.
+     */
+    static wchar_t upper(wchar_t c);
+    /** @brief Находит индекс буквы, либо std::wstring::npos.
+     * @param c Символ для поиска.
+     * @return Индекс символа в алфавите.
+     */
+    std::size_t index(wchar_t c) const;
+public:
+    /** @brief Устанавливает ключ.
+     * @param key Непустой буквенный ключ.
+     * @throw cipher_error Недопустимый либо вырожденный ключ
+     * (больше половины букв А).
+     */
+    explicit modAlphaCipher(const std::wstring&amp; key);
+    /** @brief Шифрует текст; регистр нормализуется, небуквенные символы удаляются.
+     * @param text Исходное сообщение.
+     * @return Шифртекст из прописных русских букв.
+     * @throw cipher_error После очистки нет русских букв.
+     */
+    std::wstring encrypt(const std::wstring&amp; text) const;
+    /** @brief Восстанавливает очищенный исходный текст.
+     * @param text Непустой шифртекст из прописных русских букв.
+     * @return Расшифрованное сообщение.
+     * @throw cipher_error Пустой текст либо недопустимый символ.
+     */
+    std::wstring decrypt(const std::wstring&amp; text) const;
+};
+</pre></body></html>
