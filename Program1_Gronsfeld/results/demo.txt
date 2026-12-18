@@ -1,0 +1,3 @@
+Plain: ПРИВЕТ
+Encrypted: РТЛГЖХ
+Restored: ПРИВЕТ
