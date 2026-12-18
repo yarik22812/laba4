@@ -1,0 +1,18 @@
+name: Doxygen documentation
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++ make doxygen graphviz texlive-latex-extra texlive-lang-cyrillic texlive-fonts-recommended
+      - run: make -C Program1_Gronsfeld run docs
+      - run: make -C Program2_TableCipher run docs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doxygen-docs
+          path: |
+            Program1_Gronsfeld/docs/doxygen/html
+            Program1_Gronsfeld/docs/doxygen/latex/refman.pdf
+            Program2_TableCipher/docs/doxygen/html
+            Program2_TableCipher/docs/doxygen/latex/refman.pdf
